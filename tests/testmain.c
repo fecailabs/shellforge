@@ -23,6 +23,7 @@ int main(void)
     testsuitevectors();
     testsuiteregistry();
     testsuiteencoders();
+    testsuitecli();
     printf("%d tests, %d failures\n", testcount, testfail);
     return testfail ? 1 : 0;
 }

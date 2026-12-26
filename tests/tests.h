@@ -9,6 +9,7 @@ void testsuiteformat(void);
 void testsuitevectors(void);
 void testsuiteregistry(void);
 void testsuiteencoders(void);
+void testsuitecli(void);
 
 extern const unsigned char expectx86execve[23];
 extern const unsigned char expectx86exit[7];
