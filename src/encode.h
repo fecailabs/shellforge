@@ -22,6 +22,7 @@ struct encoder {
 };
 
 extern const struct encoder encodexorentry;
+extern const struct encoder encodeaddentry;
 
 const struct encoder *encoderfind(const char *name);
 const struct encoder *encoderat(size_t index);

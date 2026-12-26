@@ -3,7 +3,8 @@
 #include "encode.h"
 
 static const struct encoder *encoders[] = {
-    &encodexorentry
+    &encodexorentry,
+    &encodeaddentry
 };
 
 const struct encoder *encoderfind(const char *name)

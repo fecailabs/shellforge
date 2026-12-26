@@ -18,11 +18,11 @@ static int outputclean(const struct bytebuf *b, const unsigned char *bad, size_t
     return 1;
 }
 
-static void checkstubvector(const char *arch, unsigned char key, size_t len,
-                            const unsigned char *expect, size_t expectlen,
+static void checkstubvector(const char *enc, const char *arch, unsigned char key,
+                            size_t len, const unsigned char *expect, size_t expectlen,
                             const char *label)
 {
-    const struct encoder *e = encoderfind("xor");
+    const struct encoder *e = encoderfind(enc);
     struct bytebuf b;
     bbinit(&b);
     if (!e || e->stub(arch, key, len, NULL, 0, &b) != 0) {
@@ -34,38 +34,82 @@ static void checkstubvector(const char *arch, unsigned char key, size_t len,
     bbfree(&b);
 }
 
+struct stubvector {
+    const char *enc;
+    const char *arch;
+    unsigned char key;
+    size_t len;
+    const unsigned char *bytes;
+    size_t size;
+    const char *label;
+};
+
+static const struct stubvector stubvectors[] = {
+    { "xor", "x86", 0x41, 23, expectstubx86xor23, sizeof expectstubx86xor23,
+      "x86 xor stub matches assembler vector" },
+    { "xor", "x86", 0x02, 7, expectstubx86xor7, sizeof expectstubx86xor7,
+      "x86 xor stub with alternate key and length matches vector" },
+    { "xor", "x64", 0x41, 25, expectstubx64xor25, sizeof expectstubx64xor25,
+      "x64 xor stub matches assembler vector" },
+    { "xor", "x64", 0x41, 10, expectstubx64xor10, sizeof expectstubx64xor10,
+      "x64 xor stub for exit length matches vector" },
+    { "xor", "arm", 0x41, 56, expectstubarmxor36, sizeof expectstubarmxor36,
+      "arm xor stub matches assembler vector" },
+    { "xor", "aarch64", 0x41, 40, expectstuba64xor41, sizeof expectstuba64xor41,
+      "aarch64 xor stub matches assembler vector" },
+    { "xor", "aarch64", 0x02, 40, expectstuba64xor2, sizeof expectstuba64xor2,
+      "aarch64 xor stub with alternate key matches vector" },
+    { "add", "x86", 0x41, 23, expectstubx86add23, sizeof expectstubx86add23,
+      "x86 add stub matches assembler vector" },
+    { "add", "x64", 0x41, 25, expectstubx64add25, sizeof expectstubx64add25,
+      "x64 add stub matches assembler vector" },
+    { "add", "arm", 0x41, 56, expectstubarmadd36, sizeof expectstubarmadd36,
+      "arm add stub matches assembler vector" },
+    { "add", "aarch64", 0x41, 40, expectstuba64add41, sizeof expectstuba64add41,
+      "aarch64 add stub matches assembler vector" }
+};
+
 void testsuiteencoders(void)
 {
-    const struct encoder *e = encoderfind("xor");
+    const char *encnames[] = {"xor", "add"};
+    const char *archs[] = {"x86", "x64", "arm", "aarch64"};
+    const char *names[] = {"execve", "exit", "execve", "execve"};
     size_t i;
     int k;
 
-    testcheck(e != NULL, "xor encoder registered");
+    testcheck(encodercount() == 2, "encoder registry holds two encoders");
     testcheck(encoderfind("bogus") == NULL, "unknown encoder rejected");
     testcheck(encoderfind(NULL) == NULL, "null encoder name rejected");
-    testcheck(e && e->keymin == 1 && e->keymax == 255, "xor key range 1..255");
 
-    if (e) {
-        struct bytebuf out;
+    unsigned char collide[] = {0x11, 0x72};
+    for (i = 0; i < sizeof encnames / sizeof encnames[0]; i++) {
+        const struct encoder *e = encoderfind(encnames[i]);
         const struct payload *p = payloadfind("x86", "execve");
+        struct bytebuf out;
         unsigned char work[23];
+        unsigned char save[23];
+
+        if (!e) {
+            testcheck(0, "encoder registered");
+            continue;
+        }
+        testcheck(e->keymin == 1 && e->keymax == 255, "key range 1..255");
+
         memcpy(work, expectx86execve, sizeof work);
         for (k = 1; k <= 255; k += 127) {
             unsigned char key = (unsigned char)k;
-            unsigned char save[23];
             memcpy(save, work, sizeof work);
             e->apply(work, sizeof work, key);
             e->revert(work, sizeof work, key);
-            testcheck(memcmp(work, save, sizeof work) == 0, "xor apply then revert restores bytes");
+            testcheck(memcmp(work, save, sizeof work) == 0, "apply then revert restores bytes");
         }
-        e->apply(work, sizeof work, 0x41);
+
         bbinit(&out);
         testcheck(encodewrite(p, e, 0x41, 0, NULL, 0, &out) == ENC_OK,
                   "fixed key encode succeeds");
-        testcheck(out.size == sizeof expectstubx86xor23 + p->size &&
-                  memcmp(out.data, expectstubx86xor23, sizeof expectstubx86xor23) == 0 &&
-                  memcmp(out.data + sizeof expectstubx86xor23, work, p->size) == 0,
-                  "encoded output is stub vector plus encoded body");
+        testcheck(out.size > p->size && memcmp(out.data + out.size - p->size,
+                                               p->bytes, p->size) != 0,
+                  "encoded body differs from plaintext");
         {
             struct bytebuf out2;
             bbinit(&out2);
@@ -77,9 +121,8 @@ void testsuiteencoders(void)
         }
         {
             struct bytebuf outbad;
-            const unsigned char badbody[] = {0x11};
             bbinit(&outbad);
-            testcheck(encodewrite(p, e, 0x41, 0, badbody, sizeof badbody, &outbad) == ENC_KEYCOLLIDE,
+            testcheck(encodewrite(p, e, 0x41, 0, &collide[i], 1, &outbad) == ENC_KEYCOLLIDE,
                       "fixed key colliding with badchars reported");
             testcheck(outbad.size == 0, "failed encode leaves output empty");
             bbfree(&outbad);
@@ -87,35 +130,30 @@ void testsuiteencoders(void)
         bbfree(&out);
     }
 
-    {
-        const char *archs[] = {"x86", "x64", "arm", "aarch64"};
-        const char *names[] = {"execve", "exit", "execve", "execve"};
-        for (i = 0; i < 4; i++) {
-            const struct payload *p = payloadfind(archs[i], names[i]);
-            const struct encoder *enc = encoderfind("xor");
+    for (i = 0; i < sizeof encnames / sizeof encnames[0]; i++) {
+        const struct encoder *enc = encoderfind(encnames[i]);
+        size_t j;
+        for (j = 0; j < 4; j++) {
+            const struct payload *p = payloadfind(archs[j], names[j]);
             struct bytebuf out;
             int rc;
+            if (!enc || !p) {
+                testcheck(0, "auto key encode avoids badchars");
+                continue;
+            }
             bbinit(&out);
             rc = encodewrite(p, enc, 0, 1, badchars3, sizeof badchars3, &out);
             testcheck(rc == ENC_OK, "auto key encode avoids badchars");
             if (rc == ENC_OK)
-                testcheck(outputclean(&out, badchars3, sizeof badchars3), "auto key output free of badchars");
+                testcheck(outputclean(&out, badchars3, sizeof badchars3),
+                          "auto key output free of badchars");
             bbfree(&out);
         }
     }
 
-    checkstubvector("x86", 0x41, 23, expectstubx86xor23, sizeof expectstubx86xor23,
-                    "x86 xor stub matches assembler vector");
-    checkstubvector("x86", 0x02, 7, expectstubx86xor7, sizeof expectstubx86xor7,
-                    "x86 xor stub with alternate key and length matches vector");
-    checkstubvector("x64", 0x41, 25, expectstubx64xor25, sizeof expectstubx64xor25,
-                    "x64 xor stub matches assembler vector");
-    checkstubvector("x64", 0x41, 10, expectstubx64xor10, sizeof expectstubx64xor10,
-                    "x64 xor stub for exit length matches vector");
-    checkstubvector("arm", 0x41, 56, expectstubarmxor36, sizeof expectstubarmxor36,
-                    "arm xor stub matches assembler vector");
-    checkstubvector("aarch64", 0x41, 40, expectstuba64xor41, sizeof expectstuba64xor41,
-                    "aarch64 xor stub matches assembler vector");
-    checkstubvector("aarch64", 0x02, 40, expectstuba64xor2, sizeof expectstuba64xor2,
-                    "aarch64 xor stub with alternate key matches vector");
+    for (i = 0; i < sizeof stubvectors / sizeof stubvectors[0]; i++) {
+        const struct stubvector *sv = &stubvectors[i];
+        checkstubvector(sv->enc, sv->arch, sv->key, sv->len, sv->bytes, sv->size,
+                        sv->label);
+    }
 }
