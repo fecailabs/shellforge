@@ -156,6 +156,25 @@ static int cmdbuild(const struct options *o)
     return 0;
 }
 
+static int cmdoffsets(const struct options *o)
+{
+    const struct payload *p;
+    size_t i;
+    if (!o->arch || !o->payload) {
+        fprintf(stderr, "shellforge: disasm-offsets requires -a and -p\n");
+        return 2;
+    }
+    p = payloadfind(o->arch, o->payload);
+    if (!p) {
+        fprintf(stderr, "shellforge: unknown payload %s/%s (see list)\n", o->arch, o->payload);
+        return 1;
+    }
+    printf("%s/%s key instruction offsets:\n", p->arch, p->name);
+    for (i = 0; i < p->offsetcount; i++)
+        printf("  %-8s %zu\n", p->offsets[i].name, p->offsets[i].offset);
+    return 0;
+}
+
 int main(int argc, char **argv)
 {
     const char *mode;
@@ -192,6 +211,5 @@ int main(int argc, char **argv)
         fprintf(stderr, "shellforge: encode is not wired up yet\n");
         return 1;
     }
-    fprintf(stderr, "shellforge: disasm-offsets is not wired up yet\n");
-    return 1;
+    return cmdoffsets(&o);
 }

@@ -21,6 +21,7 @@ int main(void)
     testsuitebytebuf();
     testsuiteformat();
     testsuitevectors();
+    testsuiteregistry();
     printf("%d tests, %d failures\n", testcount, testfail);
     return testfail ? 1 : 0;
 }

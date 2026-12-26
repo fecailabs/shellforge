@@ -27,7 +27,7 @@ static const unsigned char x86exitbytes[] = {
 };
 
 static const struct offsetentry x86exitoffsets[] = {
-    { "syscall", 4 }
+    { "syscall", 5 }
 };
 
 const struct payload payloadx86exit = {

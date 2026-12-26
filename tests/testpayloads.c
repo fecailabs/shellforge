@@ -34,6 +34,8 @@ void testsuitevectors(void)
                  "x64 exit bytes match pinned vector");
     checkpayload("arm", "execve", expectarmexecve, sizeof expectarmexecve,
                  "arm execve bytes match pinned vector");
+    checkpayload("aarch64", "execve", expectaarch64execve, sizeof expectaarch64execve,
+                 "aarch64 execve bytes match pinned vector");
 
     a = payloadfind("x86", "execve");
     b = payloadfind("x86", "execve");
