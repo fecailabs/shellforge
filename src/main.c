@@ -3,6 +3,7 @@
 #include <string.h>
 
 #include "bytebuf.h"
+#include "encode.h"
 #include "format.h"
 #include "payload.h"
 
@@ -175,6 +176,83 @@ static int cmdoffsets(const struct options *o)
     return 0;
 }
 
+static int cmdencode(const struct options *o)
+{
+    const struct payload *p;
+    const struct encoder *e;
+    struct bytebuf bad;
+    struct bytebuf out;
+    unsigned long key = 0;
+    char *end = NULL;
+    FILE *fout;
+    int rc;
+    if (!o->arch || !o->payload || !o->encoder) {
+        fprintf(stderr, "shellforge: encode requires -a, -p and -e\n");
+        return 2;
+    }
+    p = payloadfind(o->arch, o->payload);
+    if (!p) {
+        fprintf(stderr, "shellforge: unknown payload %s/%s (see list)\n", o->arch, o->payload);
+        return 1;
+    }
+    e = encoderfind(o->encoder);
+    if (!e) {
+        fprintf(stderr, "shellforge: unknown encoder %s\n", o->encoder);
+        return 1;
+    }
+    if (o->keytext) {
+        key = strtoul(o->keytext, &end, 0);
+        if (end == o->keytext || *end != '\0' || key > 255) {
+            fprintf(stderr, "shellforge: invalid key %s\n", o->keytext);
+            return 2;
+        }
+        if ((int)key < e->keymin || (int)key > e->keymax) {
+            fprintf(stderr, "shellforge: key %lu out of range %d..%d for %s\n",
+                    key, e->keymin, e->keymax, e->name);
+            return 2;
+        }
+    }
+    bbinit(&bad);
+    if (o->badtext && bbparseescapes(o->badtext, &bad) != 0) {
+        fprintf(stderr, "shellforge: invalid bad character string\n");
+        bbfree(&bad);
+        return 2;
+    }
+    bbinit(&out);
+    rc = encodewrite(p, e, (unsigned char)key, o->autokey || !o->keytext,
+                     bad.data, bad.size, &out);
+    bbfree(&bad);
+    if (rc != ENC_OK) {
+        bbfree(&out);
+        if (rc == ENC_LAYOUT)
+            fprintf(stderr, "shellforge: no bad character safe decoder stub for %s/%s with %s\n",
+                    p->arch, p->name, e->name);
+        else if (rc == ENC_NOKEY)
+            fprintf(stderr, "shellforge: no key avoids the bad characters for %s/%s with %s\n",
+                    p->arch, p->name, e->name);
+        else
+            fprintf(stderr, "shellforge: key collides with bad characters, retry with -i\n");
+        return 1;
+    }
+    if (!o->quiet)
+        fprintf(stderr, "shellforge: %s/%s encoded with %s, stub %zu bytes, output %zu bytes\n",
+                p->arch, p->name, e->name, out.size - p->size, out.size);
+    fout = openout(o);
+    if (!fout) {
+        bbfree(&out);
+        return 1;
+    }
+    rc = formatwrite(fout, o->format, out.data, out.size);
+    if (fout != stdout)
+        fclose(fout);
+    bbfree(&out);
+    if (rc != 0) {
+        fprintf(stderr, "shellforge: write failed\n");
+        return 1;
+    }
+    return 0;
+}
+
 int main(int argc, char **argv)
 {
     const char *mode;
@@ -207,9 +285,7 @@ int main(int argc, char **argv)
         return cmdlist();
     if (strcmp(mode, "build") == 0)
         return cmdbuild(&o);
-    if (strcmp(mode, "encode") == 0) {
-        fprintf(stderr, "shellforge: encode is not wired up yet\n");
-        return 1;
-    }
+    if (strcmp(mode, "encode") == 0)
+        return cmdencode(&o);
     return cmdoffsets(&o);
 }
