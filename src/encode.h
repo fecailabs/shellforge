@@ -33,5 +33,15 @@ int encodewrite(const struct payload *p, const struct encoder *e, unsigned char 
                 int autokey, const unsigned char *bad, size_t badn, struct bytebuf *out);
 int stubemit(const char *arch, const char *op, unsigned char key, size_t len,
              const unsigned char *bad, size_t badn, struct bytebuf *out);
+int stubscanbad(const struct bytebuf *b, const unsigned char *bad, size_t badn);
+int stubpushword(struct bytebuf *b, unsigned int w);
+int stublenformx86(size_t len, unsigned char submodrm, const unsigned char *bad,
+                   size_t badn, unsigned char *k1, unsigned char *k2);
+int stubemitx86(const char *op, unsigned char key, size_t len,
+                const unsigned char *bad, size_t badn, struct bytebuf *out, int x64);
+int stubemitarm(const char *op, unsigned char key, size_t len,
+                const unsigned char *bad, size_t badn, struct bytebuf *out);
+int stubemitaarch64(const char *op, unsigned char key, size_t len,
+                    const unsigned char *bad, size_t badn, struct bytebuf *out);
 
 #endif
