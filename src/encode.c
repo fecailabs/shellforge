@@ -4,7 +4,8 @@
 
 static const struct encoder *encoders[] = {
     &encodexorentry,
-    &encodeaddentry
+    &encodeaddentry,
+    &encoderotateentry
 };
 
 const struct encoder *encoderfind(const char *name)

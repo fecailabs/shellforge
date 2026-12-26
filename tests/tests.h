@@ -28,5 +28,9 @@ extern const unsigned char expectstubx86add23[23];
 extern const unsigned char expectstubx64add25[26];
 extern const unsigned char expectstubarmadd36[36];
 extern const unsigned char expectstuba64add41[36];
+extern const unsigned char expectstubx86rot23[23];
+extern const unsigned char expectstubx64rot25[26];
+extern const unsigned char expectstubarmrot44[44];
+extern const unsigned char expectstuba64rot32[32];
 
 #endif

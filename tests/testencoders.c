@@ -66,37 +66,53 @@ static const struct stubvector stubvectors[] = {
     { "add", "arm", 0x41, 56, expectstubarmadd36, sizeof expectstubarmadd36,
       "arm add stub matches assembler vector" },
     { "add", "aarch64", 0x41, 40, expectstuba64add41, sizeof expectstuba64add41,
-      "aarch64 add stub matches assembler vector" }
+      "aarch64 add stub matches assembler vector" },
+    { "rotate", "x86", 0x03, 23, expectstubx86rot23, sizeof expectstubx86rot23,
+      "x86 rotate stub matches assembler vector" },
+    { "rotate", "x64", 0x03, 25, expectstubx64rot25, sizeof expectstubx64rot25,
+      "x64 rotate stub matches assembler vector" },
+    { "rotate", "arm", 0x03, 56, expectstubarmrot44, sizeof expectstubarmrot44,
+      "arm rotate stub matches assembler vector" },
+    { "rotate", "aarch64", 0x03, 40, expectstuba64rot32, sizeof expectstuba64rot32,
+      "aarch64 rotate stub matches assembler vector" }
 };
 
 void testsuiteencoders(void)
 {
-    const char *encnames[] = {"xor", "add"};
+    const char *encnames[] = {"xor", "add", "rotate"};
+    const int keymins[] = {1, 1, 1};
+    const int keymaxs[] = {255, 255, 7};
+    const unsigned char fixedkeys[] = {0x41, 0x41, 0x03};
+    unsigned char collide[] = {0x11, 0x72, 0x82};
     const char *archs[] = {"x86", "x64", "arm", "aarch64"};
     const char *names[] = {"execve", "exit", "execve", "execve"};
     size_t i;
     int k;
 
-    testcheck(encodercount() == 2, "encoder registry holds two encoders");
+    testcheck(encodercount() == 3, "encoder registry holds three encoders");
     testcheck(encoderfind("bogus") == NULL, "unknown encoder rejected");
     testcheck(encoderfind(NULL) == NULL, "null encoder name rejected");
 
-    unsigned char collide[] = {0x11, 0x72};
     for (i = 0; i < sizeof encnames / sizeof encnames[0]; i++) {
         const struct encoder *e = encoderfind(encnames[i]);
         const struct payload *p = payloadfind("x86", "execve");
         struct bytebuf out;
         unsigned char work[23];
         unsigned char save[23];
+        int step;
 
         if (!e) {
             testcheck(0, "encoder registered");
             continue;
         }
-        testcheck(e->keymin == 1 && e->keymax == 255, "key range 1..255");
+        testcheck(e->keymin == keymins[i] && e->keymax == keymaxs[i],
+                  "key range matches encoder spec");
 
         memcpy(work, expectx86execve, sizeof work);
-        for (k = 1; k <= 255; k += 127) {
+        step = (e->keymax - e->keymin) / 4;
+        if (step < 1)
+            step = 1;
+        for (k = e->keymin; k <= e->keymax; k += step) {
             unsigned char key = (unsigned char)k;
             memcpy(save, work, sizeof work);
             e->apply(work, sizeof work, key);
@@ -105,7 +121,7 @@ void testsuiteencoders(void)
         }
 
         bbinit(&out);
-        testcheck(encodewrite(p, e, 0x41, 0, NULL, 0, &out) == ENC_OK,
+        testcheck(encodewrite(p, e, fixedkeys[i], 0, NULL, 0, &out) == ENC_OK,
                   "fixed key encode succeeds");
         testcheck(out.size > p->size && memcmp(out.data + out.size - p->size,
                                                p->bytes, p->size) != 0,
@@ -113,7 +129,7 @@ void testsuiteencoders(void)
         {
             struct bytebuf out2;
             bbinit(&out2);
-            testcheck(encodewrite(p, e, 0x41, 0, NULL, 0, &out2) == ENC_OK &&
+            testcheck(encodewrite(p, e, fixedkeys[i], 0, NULL, 0, &out2) == ENC_OK &&
                       out2.size == out.size &&
                       memcmp(out2.data, out.data, out.size) == 0,
                       "same encode args produce identical bytes");
@@ -122,7 +138,7 @@ void testsuiteencoders(void)
         {
             struct bytebuf outbad;
             bbinit(&outbad);
-            testcheck(encodewrite(p, e, 0x41, 0, &collide[i], 1, &outbad) == ENC_KEYCOLLIDE,
+            testcheck(encodewrite(p, e, fixedkeys[i], 0, &collide[i], 1, &outbad) == ENC_KEYCOLLIDE,
                       "fixed key colliding with badchars reported");
             testcheck(outbad.size == 0, "failed encode leaves output empty");
             bbfree(&outbad);
@@ -137,16 +153,23 @@ void testsuiteencoders(void)
             const struct payload *p = payloadfind(archs[j], names[j]);
             struct bytebuf out;
             int rc;
+            int ok;
             if (!enc || !p) {
                 testcheck(0, "auto key encode avoids badchars");
                 continue;
             }
+            ok = !(i == 2 && (j == 2 || j == 3));
             bbinit(&out);
             rc = encodewrite(p, enc, 0, 1, badchars3, sizeof badchars3, &out);
-            testcheck(rc == ENC_OK, "auto key encode avoids badchars");
-            if (rc == ENC_OK)
-                testcheck(outputclean(&out, badchars3, sizeof badchars3),
-                          "auto key output free of badchars");
+            if (ok) {
+                testcheck(rc == ENC_OK, "auto key encode avoids badchars");
+                if (rc == ENC_OK)
+                    testcheck(outputclean(&out, badchars3, sizeof badchars3),
+                              "auto key output free of badchars");
+            } else {
+                testcheck(rc == ENC_NOKEY && out.size == 0,
+                          "rotate reports no key for payloads with zero bytes");
+            }
             bbfree(&out);
         }
     }

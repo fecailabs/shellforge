@@ -276,8 +276,9 @@ static int emitaarch64(const char *op, unsigned char key, size_t len,
     int isadd = strcmp(op, "add") == 0;
     unsigned int words[9];
     unsigned int opword;
-    size_t loop_word = 4;
-    size_t bne_word = 8;
+    size_t nwords;
+    size_t loop_word;
+    size_t bne_word;
     long q;
     size_t padcount;
     size_t i;
@@ -287,33 +288,55 @@ static int emitaarch64(const char *op, unsigned char key, size_t len,
     if (badcharhit(bad, badn, (unsigned char)(len >> 3)) ||
         badcharhit(bad, badn, (unsigned char)(((len & 7) << 5) | 0x0Bu)))
         return -3;
-    {
+    if (isrot) {
+        unsigned int d = key & 7;
+        unsigned char eb1;
+        if (key < 1 || key > 7)
+            return -1;
+        eb1 = (unsigned char)((d << 2) | 1u);
+        if (badcharhit(bad, badn, eb1))
+            return -1;
+        opword = 0x138B0000u | (((d << 2) | 1u) << 8) | 0x6Bu;
+        nwords = 8;
+        loop_word = 3;
+        bne_word = 7;
+    } else {
         unsigned char kb0 = (unsigned char)(((key & 7) << 5) | 0x09u);
         unsigned char kb1 = (unsigned char)(key >> 3);
         if (badcharhit(bad, badn, kb0) || badcharhit(bad, badn, kb1))
             return -1;
+        if (isadd)
+            opword = 0x4B09016Bu;
+        else
+            opword = 0x4A0B012Bu;
+        nwords = 9;
+        loop_word = 4;
+        bne_word = 8;
     }
-    if (isrot)
-        opword = 0x1AC92D6Bu;
-    else if (isadd)
-        opword = 0x4B09016Bu;
-    else
-        opword = 0x4A0B012Bu;
     q = (long)loop_word - (long)bne_word;
     words[0] = 0;
-    words[1] = 0x52800000u | ((unsigned int)key << 5) | 0x09u;
-    words[2] = 0x52800000u | ((unsigned int)len << 5) | 0x0Bu;
-    words[3] = 0x8B0B0109u;
-    words[4] = 0x3840150Bu;
-    words[5] = opword;
-    words[6] = 0x381FF10Bu;
-    words[7] = 0xEB09011Fu;
-    words[8] = 0x54000001u | (((unsigned long)q & 0x7FFFFu) << 5);
+    if (isrot) {
+        words[1] = 0x52800000u | ((unsigned int)len << 5) | 0x0Bu;
+        words[2] = 0x8B0B0109u;
+        words[3] = 0x3840150Bu;
+        words[4] = opword;
+        words[5] = 0x381FF10Bu;
+        words[6] = 0xEB09011Fu;
+    } else {
+        words[1] = 0x52800000u | ((unsigned int)key << 5) | 0x09u;
+        words[2] = 0x52800000u | ((unsigned int)len << 5) | 0x0Bu;
+        words[3] = 0x8B0B0109u;
+        words[4] = 0x3840150Bu;
+        words[5] = opword;
+        words[6] = 0x381FF10Bu;
+        words[7] = 0xEB09011Fu;
+    }
+    words[nwords - 1] = 0x54000001u | (((unsigned long)q & 0x7FFFFu) << 5);
     for (padcount = 0; padcount <= 2600; padcount++) {
-        unsigned int off = (unsigned int)((9 + padcount) * 4);
+        unsigned int off = (unsigned int)((nwords + padcount) * 4);
         words[0] = 0x10000000u | ((off >> 2) << 5) | 0x08u;
         bbinit(&b);
-        for (i = 0; i < 9; i++) {
+        for (i = 0; i < nwords; i++) {
             if (pushword(&b, words[i]) != 0) {
                 bbfree(&b);
                 return -1;
