@@ -20,6 +20,7 @@ int main(void)
 {
     testsuitebytebuf();
     testsuiteformat();
+    testsuitevectors();
     printf("%d tests, %d failures\n", testcount, testfail);
     return testfail ? 1 : 0;
 }
