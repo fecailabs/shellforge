@@ -6,7 +6,8 @@ static const struct payload *payloads[] = {
     &payloadx86execve,
     &payloadx86exit,
     &payloadx64execve,
-    &payloadx64exit
+    &payloadx64exit,
+    &payloadarmexecve
 };
 
 const struct payload *payloadfind(const char *arch, const char *name)

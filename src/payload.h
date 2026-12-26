@@ -22,6 +22,7 @@ extern const struct payload payloadx86execve;
 extern const struct payload payloadx86exit;
 extern const struct payload payloadx64execve;
 extern const struct payload payloadx64exit;
+extern const struct payload payloadarmexecve;
 
 const struct payload *payloadfind(const char *arch, const char *name);
 const struct payload *payloadat(size_t index);
